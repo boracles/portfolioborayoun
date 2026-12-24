@@ -22,7 +22,7 @@
 
         <a
           class="pdf-link"
-          href="portfolio.pdf"
+          href="portfolio.pdf?v=20261224"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -36,7 +36,10 @@
         </button>
 
         <div class="canvas-wrap">
-          <canvas id="pdfCanvas"></canvas>
+          <div style="position:relative;max-width:100%">
+            <canvas id="pdfCanvas"></canvas>
+            <div id="links" style="position:absolute;inset:0"></div>
+          </div>
         </div>
 
         <button class="nav-button right" id="nextPage" aria-label="Next page">
@@ -52,7 +55,7 @@
     </main>
 
     <script>
-      const pdfUrl = "portfolio.pdf";
+      const pdfUrl = "portfolio.pdf?v=20261224";
 
       let pdfDoc = null;
       let pageNum = 1;
@@ -109,6 +112,32 @@
             transform,
           };
 
+          const layer = document.getElementById("links");
+          layer.replaceChildren();
+          page.getAnnotations().then(async annotations => {
+            const anchors = [];
+            for (const item of annotations) {
+              if (item.subtype !== "Link") continue;
+              const a = document.createElement("a");
+              if (item.url && /^https?:/.test(item.url)) {
+                a.href = item.url;
+                a.target = "_blank";
+                a.rel = "noopener noreferrer";
+                a.title = "Open project · " + new URL(item.url).hostname;
+              } else if (Array.isArray(item.dest)) {
+                const ref = item.dest[0];
+                const dest = 1 + (typeof ref === "number" ? ref : await pdfDoc.getPageIndex(ref));
+                a.href = "#page=" + dest;
+                a.title = "Go to page " + dest;
+                a.onclick = e => {e.preventDefault(); pageNum = dest; queueRenderPage(dest);};
+              } else continue;
+              a.setAttribute("aria-label",a.title);
+              const [x,y,u,v] = viewport.convertToViewportRectangle(item.rect);
+              Object.assign(a.style,{position:"absolute",left:100*Math.min(x,u)/viewport.width+"%",top:100*Math.min(y,v)/viewport.height+"%",width:100*Math.abs(u-x)/viewport.width+"%",height:100*Math.abs(v-y)/viewport.height+"%"});
+              anchors.push(a);
+            }
+            if (pageNum === num) layer.replaceChildren(...anchors);
+          });
           const renderTask = page.render(renderContext);
 
           renderTask.promise.then(function () {
@@ -192,3 +221,4 @@
     </script>
   </body>
 </html>
+
